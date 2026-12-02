@@ -1,6 +1,7 @@
 {
 	"name": "dev",
 	"version": "0.8.1",
+	"category": "dev",
 	"description": "Development tools: dev test runs every test suite with a live progress bar",
 	"runtime": "node",
 	"entry": "src/index.ts",
