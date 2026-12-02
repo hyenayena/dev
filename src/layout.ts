@@ -19,6 +19,7 @@ const ICON: Record<SuiteState['status'], string> = {
 	failed: '✖',
 	error: '✖',
 	cancelled: '·',
+	skipped: '·',
 };
 const TONE: Record<SuiteState['status'], Tone> = {
 	pending: 'dim',
@@ -27,6 +28,7 @@ const TONE: Record<SuiteState['status'], Tone> = {
 	failed: 'del',
 	error: 'del',
 	cancelled: 'warn',
+	skipped: 'warn',
 };
 
 type Config = {headerOnly: Set<number>; runningMax: number | undefined; failureGroups: number};

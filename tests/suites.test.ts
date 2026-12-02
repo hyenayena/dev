@@ -5,7 +5,7 @@ import path from 'node:path';
 import {after, test} from 'node:test';
 import type {Logger} from '../../../src/api.js';
 import {noopLog} from '../src/log.js';
-import {findSuites, selectSuites} from '../src/suites.js';
+import {assignFiles, findSuites, isCargo, selectSuites, suiteLabel} from '../src/suites.js';
 
 const base = realpathSync(mkdtempSync(path.join(tmpdir(), 'dev-suites-')));
 after(() => rmSync(base, {recursive: true, force: true}));
@@ -91,4 +91,34 @@ test('the typecheck key finds suites with a typecheck script only', () => {
 	const found = findSuites(root, noopLog, 'typecheck');
 	assert.deepEqual(found.map(s => [s.name, s.script]), [['host', 'tsc --noEmit'], ['a', 'tsc -p .']]);
 	assert.deepEqual(findSuites(root, noopLog).map(s => s.name), ['host', 'b']);
+});
+
+test('a module with test:cargo gives a node and a cargo suite; a name selects both and --file only the node one', () => {
+	const root = makeTree();
+	const dir = path.join(root, 'modules', 'agent');
+	mkdirSync(path.join(dir, 'host'), {recursive: true});
+	mkdirSync(path.join(dir, 'tests'), {recursive: true});
+	writeFileSync(path.join(dir, 'host', 'Cargo.toml'), '[package]\n');
+	writeFileSync(path.join(dir, 'tests', 'a.test.ts'), '');
+	writeFileSync(path.join(dir, 'package.json'), JSON.stringify({scripts: {test: SCRIPT, 'test:cargo': 'cargo test --locked --manifest-path host/Cargo.toml'}}));
+	const all = findSuites(root);
+	const agent = selectSuites(all, 'agent');
+	assert.deepEqual(agent.map(suiteLabel), ['agent', 'agent (cargo)']);
+	assert.equal(agent.filter(isCargo)[0]?.manifest, path.join(realpathSync(dir), 'host', 'Cargo.toml'));
+	const files = assignFiles(agent, ['tests/a.test.ts'], root);
+	assert.deepEqual(files.map(suiteLabel), ['agent']);
+	assert.deepEqual(files[0]?.files, ['tests/a.test.ts']);
+	assert.equal(findSuites(root, noopLog, 'typecheck').some(isCargo), false);
+});
+
+test('a bad cargo script drops only the cargo suite, with a warning', () => {
+	const root = makeTree();
+	const dir = path.join(root, 'modules', 'agent');
+	mkdirSync(dir, {recursive: true});
+	writeFileSync(path.join(dir, 'package.json'), JSON.stringify({scripts: {test: SCRIPT, 'test:cargo': 'cargo test --manifest-path ../x/Cargo.toml'}}));
+	const warned: string[] = [];
+	const log: Logger = {...noopLog, warn: (msg: string) => void warned.push(msg)};
+	const agent = selectSuites(findSuites(root, log), 'agent');
+	assert.deepEqual(agent.map(suiteLabel), ['agent']);
+	assert.ok(warned.includes('cargo suite skipped'));
 });

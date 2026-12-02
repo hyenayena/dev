@@ -1,6 +1,6 @@
 import type {DotState} from './kit.js';
 
-export type SuiteStatus = 'pending' | 'running' | 'passed' | 'failed' | 'error' | 'cancelled';
+export type SuiteStatus = 'pending' | 'running' | 'passed' | 'failed' | 'error' | 'cancelled' | 'skipped';
 
 export type Failure = {file: string; name: string; error?: string};
 

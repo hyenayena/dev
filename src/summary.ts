@@ -14,6 +14,7 @@ const ICON: Record<SuiteState['status'], string> = {
 	failed: '✖',
 	error: '✖',
 	cancelled: '·',
+	skipped: '·',
 };
 
 const ICON_TONE: Record<SuiteState['status'], SpanTone> = {
@@ -23,6 +24,7 @@ const ICON_TONE: Record<SuiteState['status'], SpanTone> = {
 	failed: 'error',
 	error: 'error',
 	cancelled: 'muted',
+	skipped: 'warn',
 };
 
 const COUNT_TONE: Partial<Record<SuiteState['status'], SpanTone>> = {passed: 'ok', failed: 'error', error: 'error', cancelled: 'muted'};

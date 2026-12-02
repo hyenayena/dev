@@ -6,7 +6,8 @@ import {noopLog} from './log.js';
 import {parseTestScript, type TestScript} from './script.js';
 import type {SpawnFn, SpawnResult} from './spawn.js';
 import type {RunStore, SuiteState} from './store.js';
-import type {Suite} from './suites.js';
+import {CARGO_SKIPPED_BY_FILTER, findCargo, runCargo} from './cargo.js';
+import {isCargo, type Suite, suiteLabel} from './suites.js';
 import {makeTempDir, removeTempDir, startHeartbeat, sweepStaleTempDirs} from './tmp.js';
 
 export type RunOutcome = 'ok' | 'failed' | 'cancelled';
@@ -18,6 +19,7 @@ export type RunDeps = {
 	log?: Logger;
 	spawn: SpawnFn;
 	namePattern?: string;
+	findCargo?: () => string | undefined;
 };
 
 export type ResultLine = {kind: 'pass' | 'fail' | 'skip' | 'todo'; name: string; file: string; ms: number; error?: string};
@@ -90,7 +92,9 @@ export async function runTests(deps: RunDeps): Promise<RunOutcome> {
 }
 
 async function execute(deps: RunDeps, log: Logger): Promise<RunOutcome> {
-	const {suites, signal, store, spawn} = deps;
+	const {signal, store, spawn} = deps;
+	const suites = deps.suites.filter(s => !isCargo(s));
+	const cargoSuites = deps.suites.filter(isCargo);
 	const scripts = new Map<string, TestScript>();
 
 	const patch = (name: string, mutate: (s: SuiteState) => void): void =>
@@ -101,7 +105,7 @@ async function execute(deps: RunDeps, log: Logger): Promise<RunOutcome> {
 
 	store.update(state => {
 		state.phase = 'discovering';
-		state.suites = suites.map(s => ({name: s.name, planned: 0, states: [], status: 'pending', failures: []}));
+		state.suites = [...suites, ...cargoSuites].map(s => ({name: suiteLabel(s), planned: 0, states: [], status: 'pending', failures: []}));
 	});
 	for (const suite of suites) {
 		try {
@@ -167,7 +171,7 @@ async function execute(deps: RunDeps, log: Logger): Promise<RunOutcome> {
 	if (deps.namePattern === undefined) await Promise.all(Array.from({length: Math.min(DISCOVERY_PARALLEL, runnable.length)}, worker));
 
 	const planned = store.get().suites.reduce((n, s) => n + s.planned, 0);
-	log.info('test run started', {suites: runnable.length, planned});
+	log.info('test run started', {suites: runnable.length, cargoSuites: cargoSuites.length, planned});
 	store.update(state => {
 		state.phase = 'running';
 	});
@@ -176,6 +180,22 @@ async function execute(deps: RunDeps, log: Logger): Promise<RunOutcome> {
 	for (const suite of runnable) {
 		if (signal.aborted) break;
 		await runSuite(suite, scripts.get(suite.name) as TestScript);
+	}
+
+	// Cargo suites run after the node ones and have no discovery pass (cargo test compiles first, which is slow).
+	if (cargoSuites.length > 0 && !signal.aborted) {
+		const cargo = (deps.findCargo ?? findCargo)();
+		for (const suite of cargoSuites) {
+			if (signal.aborted) break;
+			if (deps.namePattern !== undefined) {
+				patch(suiteLabel(suite), s => {
+					s.status = 'skipped';
+					s.note = CARGO_SKIPPED_BY_FILTER;
+				});
+				continue;
+			}
+			await runCargo({suite, label: suiteLabel(suite), cargo, signal, spawn, patch, log});
+		}
 	}
 
 	async function runSuite(suite: Suite, script: TestScript): Promise<void> {

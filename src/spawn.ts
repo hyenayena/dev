@@ -5,6 +5,7 @@ export type SpawnOptions = {
 	env?: Record<string, string | undefined>;
 	signal?: AbortSignal;
 	timeoutMs?: number;
+	command?: string;
 	onLine: (line: string) => void;
 };
 
@@ -56,7 +57,7 @@ export const spawnNode: SpawnFn = (args, options) =>
 			resolve({code: null, signal: null, stderr: '', timedOut: false, aborted: true});
 			return;
 		}
-		const child = spawn(process.execPath, args, {
+		const child = spawn(options.command ?? process.execPath, args, {
 			cwd: options.cwd,
 			env: childEnv(options.env),
 			detached: true,
