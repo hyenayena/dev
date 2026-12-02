@@ -152,7 +152,8 @@ export function createDevCommand(deps: DevDeps): Command {
 		if (namePattern !== undefined && state.phase !== 'cancelled' && state.suites.every(s => s.states.length === 0)) {
 			printStyled(ctx, [line(span(`No test matched --name ${sanitizeText(namePattern, 80)}`, {tone: 'warn'}))]);
 		}
-		const bad = state.suites.filter(s => s.status !== 'passed').length;
+		// A skipped suite (a cargo suite without cargo) does not fail the run.
+		const bad = state.suites.filter(s => s.status !== 'passed' && s.status !== 'skipped').length;
 		return state.phase === 'cancelled' ? Math.max(1, bad) : bad;
 	};
 

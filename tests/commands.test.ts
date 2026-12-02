@@ -415,3 +415,20 @@ test('dev activity reports never carry the arguments of the run', async () => {
 	assert.ok(reports.length > 0);
 	assert.equal(/hunter2/.test(JSON.stringify(reports)), false);
 });
+
+test('a cargo suite skipped without cargo does not fail the run', async () => {
+	mkdirSync(path.join(root, 'modules', 'rusty', 'host'), {recursive: true});
+	writeFileSync(path.join(root, 'modules', 'rusty', 'host', 'Cargo.toml'), '[package]\n');
+	writeFileSync(path.join(root, 'modules', 'rusty', 'package.json'), JSON.stringify({scripts: {test: 'node --test "t/*.test.ts"', 'test:cargo': 'cargo test --locked --manifest-path host/Cargo.toml'}}));
+	const saved = process.env['PATH'];
+	process.env['PATH'] = '';
+	try {
+		const command = createDevCommand({root, loadUi: noUi, spawn});
+		const {printed, ctx} = context();
+		await command.run(['test', 'rusty'], {...ctx, headless: true});
+		assert.match(printed.join('\n'), /cargo not found/);
+	} finally {
+		process.env['PATH'] = saved;
+		rmSync(path.join(root, 'modules', 'rusty'), {recursive: true, force: true});
+	}
+});
