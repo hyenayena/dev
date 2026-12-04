@@ -14,7 +14,8 @@ export function isReadOnlyDir(dir: string): boolean {
 /** The container's own checkout of yena (the host's checkout, mounted from the machine). */
 export const WORKPLACE_COPY = '/workplace/yena';
 
-export const isCheckout = (dir: string): boolean => existsSync(path.join(dir, 'package.json')) && existsSync(path.join(dir, 'modules'));
+// A checkout on a server may have no modules/ (it is not tracked; the modules live in the image and the overlay).
+export const isCheckout = (dir: string): boolean => existsSync(path.join(dir, 'package.json')) && existsSync(path.join(dir, 'src', 'cli.ts'));
 
 /**
  * The yena root dev starts from: the checkout it sits in (modules/dev of a working copy or of the image), else the
@@ -37,7 +38,7 @@ export function targetRoot(ownRoot: string, build: BuildInfo | undefined, readOn
 	if (build?.root === undefined) throw new Error(`${ownRoot} is the read-only image and the host names no working copy; update the host`);
 	const copy = build.root.workCopy ?? (isCheckout(fallback) ? fallback : undefined);
 	if (!copy) throw new Error(`${ownRoot} is the read-only image, and there is no working copy (dev mode) and no checkout in ${fallback}`);
-	if (!existsSync(path.join(copy, 'package.json')) || !existsSync(path.join(copy, 'modules'))) {
+	if (!isCheckout(copy)) {
 		throw new Error(`No yena working copy in ${copy}`);
 	}
 	return realpathSync(copy);

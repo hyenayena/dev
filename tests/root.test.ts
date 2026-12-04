@@ -10,8 +10,9 @@ after(() => rmSync(tmp, {recursive: true, force: true}));
 const image = path.join(tmp, 'app');
 const copy = path.join(tmp, 'workplace', 'yena');
 for (const dir of [image, copy]) {
-	mkdirSync(path.join(dir, 'modules'), {recursive: true});
+	mkdirSync(path.join(dir, 'src'), {recursive: true});
 	writeFileSync(path.join(dir, 'package.json'), '{}');
+	writeFileSync(path.join(dir, 'src', 'cli.ts'), '');
 }
 const build = (workCopy?: string) => ({version: '0.1.0', modules: [], root: {mode: 'image' as const, path: image, ...(workCopy && {workCopy})}});
 

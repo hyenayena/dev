@@ -1,6 +1,6 @@
 {
 	"name": "dev",
-	"version": "0.8.2",
+	"version": "0.8.3",
 	"category": "dev",
 	"description": "Development tools: dev test runs every test suite with a live progress bar",
 	"runtime": "node",
