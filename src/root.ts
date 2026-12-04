@@ -11,10 +11,32 @@ export function isReadOnlyDir(dir: string): boolean {
 	}
 }
 
-export function targetRoot(ownRoot: string, build: BuildInfo | undefined, readOnly: (dir: string) => boolean = isReadOnlyDir): string {
+/** The container's own checkout of yena (the host's checkout, mounted from the machine). */
+export const WORKPLACE_COPY = '/workplace/yena';
+
+export const isCheckout = (dir: string): boolean => existsSync(path.join(dir, 'package.json')) && existsSync(path.join(dir, 'modules'));
+
+/**
+ * The yena root dev starts from: the checkout it sits in (modules/dev of a working copy or of the image), else the
+ * host's root (dev installed in the overlay, <data>/host/modules/dev, as an import or mod install puts it).
+ */
+export function ownRootOf(moduleDir: string, build: BuildInfo | undefined): string {
+	const around = path.resolve(moduleDir, '..', '..');
+	if (isCheckout(around)) return realpathSync(around);
+	const hostRoot = build?.root?.path;
+	if (hostRoot !== undefined && isCheckout(hostRoot)) return realpathSync(hostRoot);
+	throw new Error('dev finds no yena checkout: it is not inside one and the host names none; update the host');
+}
+
+/**
+ * The root to check: the own root when it is writable; for the read-only image the working copy the host names
+ * (dev mode), else the container's checkout (WORKPLACE_COPY) when there is one.
+ */
+export function targetRoot(ownRoot: string, build: BuildInfo | undefined, readOnly: (dir: string) => boolean = isReadOnlyDir, fallback: string = WORKPLACE_COPY): string {
 	if (!readOnly(ownRoot)) return ownRoot;
-	const copy = build?.root?.workCopy;
-	if (!copy) throw new Error(`${ownRoot} is the read-only image and the host names no working copy; update the host`);
+	if (build?.root === undefined) throw new Error(`${ownRoot} is the read-only image and the host names no working copy; update the host`);
+	const copy = build.root.workCopy ?? (isCheckout(fallback) ? fallback : undefined);
+	if (!copy) throw new Error(`${ownRoot} is the read-only image, and there is no working copy (dev mode) and no checkout in ${fallback}`);
 	if (!existsSync(path.join(copy, 'package.json')) || !existsSync(path.join(copy, 'modules'))) {
 		throw new Error(`No yena working copy in ${copy}`);
 	}

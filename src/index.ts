@@ -1,10 +1,9 @@
-import {existsSync, realpathSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import type {ModulePlugin} from '../../../src/api.js';
 import {createDevCommand, type DevUi} from './commands.js';
 import {noopLog} from './log.js';
-import {targetRoot} from './root.js';
+import {ownRootOf, targetRoot} from './root.js';
 import {killAll} from './spawn.js';
 import {removeLiveTempDirs} from './tmp.js';
 
@@ -15,14 +14,11 @@ const loadUi = (): Promise<DevUi> => import('./ui/mount.js').then(m => ({buildTe
 const plugin: ModulePlugin = host => {
 	const log = host.log ?? noopLog;
 	const moduleDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-	const root = realpathSync(path.resolve(moduleDir, '..', '..'));
-	if (!existsSync(path.join(root, 'package.json')) || !existsSync(path.join(root, 'modules'))) {
-		throw new Error('dev must be installed inside a yena checkout');
-	}
 	log.debug('plugin loaded');
 	return [
 		createDevCommand({
-			root: () => targetRoot(root, host.build),
+			// Found at each run, so a checkout that appears later (or a host that names one) is used.
+			root: () => targetRoot(ownRootOf(moduleDir, host.build), host.build),
 			log,
 			loadUi,
 			events: host.events,

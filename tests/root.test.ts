@@ -3,7 +3,7 @@ import {mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync} from 'node:
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {after, test} from 'node:test';
-import {isReadOnlyDir, targetRoot} from '../src/root.js';
+import {isReadOnlyDir, ownRootOf, targetRoot} from '../src/root.js';
 
 const tmp = realpathSync(mkdtempSync(path.join(tmpdir(), 'dev-root-')));
 after(() => rmSync(tmp, {recursive: true, force: true}));
@@ -24,9 +24,22 @@ test('the read-only image checks the working copy the host names', () => {
 });
 
 test('without a working copy, or on an old host, the read-only image is an error', () => {
-	assert.throws(() => targetRoot(image, build(path.join(tmp, 'missing')), () => true), /No yena working copy in .*missing/);
-	assert.throws(() => targetRoot(image, build(), () => true), /names no working copy; update the host/);
-	assert.throws(() => targetRoot(image, undefined, () => true), /update the host/);
+	const none = path.join(tmp, 'none');
+	assert.throws(() => targetRoot(image, build(path.join(tmp, 'missing')), () => true, none), /No yena working copy in .*missing/);
+	assert.throws(() => targetRoot(image, build(), () => true, none), /no working copy \(dev mode\) and no checkout in .*none/);
+	assert.throws(() => targetRoot(image, undefined, () => true, none), /update the host/);
+});
+
+test('the read-only image with no dev mode checks the container\'s checkout', () => {
+	assert.equal(targetRoot(image, build(), () => true, copy), copy);
+});
+
+test('dev in the overlay starts from the host root; inside a checkout from that checkout', () => {
+	const overlayDev = path.join(tmp, 'data', 'host', 'modules', 'dev');
+	mkdirSync(overlayDev, {recursive: true});
+	assert.equal(ownRootOf(overlayDev, build()), image);
+	assert.equal(ownRootOf(path.join(copy, 'modules', 'dev'), build()), copy);
+	assert.throws(() => ownRootOf(overlayDev, undefined), /finds no yena checkout/);
 });
 
 test('isReadOnlyDir: a writable or missing dir is not read-only', () => {
