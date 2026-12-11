@@ -1,15 +1,16 @@
 {
 	"name": "dev",
-	"version": "0.8.3",
+	"version": "0.8.4",
 	"category": "dev",
 	"description": "Development tools: dev test runs every test suite with a live progress bar",
 	"runtime": "node",
 	"entry": "src/index.ts",
+	"ui": "src/ui/app.tsx",
 	"export": {"deny": []},
 	"dependencies": {
 		"core": {
 			"source": "core",
-			"version": "^0.23.0"
+			"version": "^0.23.35"
 		}
 	}
 }

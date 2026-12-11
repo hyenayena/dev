@@ -22,6 +22,7 @@ const plugin: ModulePlugin = host => {
 			log,
 			loadUi,
 			events: host.events,
+			...(host.registerUi && {registerUi: host.registerUi}),
 			onRun: () => {
 				if (exitHookInstalled) return;
 				exitHookInstalled = true;

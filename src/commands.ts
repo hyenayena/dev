@@ -1,4 +1,5 @@
-import type {Command, CommandContext, EventBus, Logger, MountControl, StyledBlock, StyledSpan, UiElement} from '../../../src/api.js';
+import {randomUUID} from 'node:crypto';
+import type {Command, CommandContext, EventBus, Logger, MountControl, StyledBlock, StyledSpan, UiCalls, UiElement} from '../../../src/api.js';
 import {parseDevArgs} from './args.js';
 import {formatDuration} from './format.js';
 import {line, printStyled, reportActivity, sanitizeText, span, stringCells, type ActivityState} from './kit.js';
@@ -9,6 +10,16 @@ import {assignFiles, findSuites, selectSuites, type Suite} from './suites.js';
 import {countSpans, pad, SEP, summaryBlocks} from './summary.js';
 import {runTypecheck, type TypecheckResult} from './typecheck.js';
 import {noopLog} from './log.js';
+import {toWire} from './remote.js';
+
+const VIEW_END_MS = 3000;
+
+/** A test view's ask from a yena app: the run it names. */
+const runOf = (arg: unknown): string => {
+	const run = (arg as {run?: unknown} | null)?.run;
+	if (typeof run !== 'string' || run.length > 64) throw new Error('Invalid test view call');
+	return run;
+};
 
 export type DevUi = {
 	buildTestView(store: RunStore, abort: () => void, control: MountControl): UiElement;
@@ -21,6 +32,8 @@ export type DevDeps = {
 	spawn?: SpawnFn;
 	onRun?: () => void;
 	events?: EventBus;
+	/** Set in yena's service: the test view's calls from a yena app. */
+	registerUi?: (calls: UiCalls) => void;
 };
 
 const ARGS = '[suite…] [--file <path>]… [--name <pattern>]';
@@ -70,6 +83,17 @@ function abortOnSignals(controller: AbortController): () => void {
 
 export function createDevCommand(deps: DevDeps): Command {
 	const log = deps.log ?? noopLog;
+	// Runs shown in a yena app, by token: their state is asked, Esc there stops them.
+	const runs = new Map<string, {store: RunStore; abort: () => void}>();
+	const live = (arg: unknown) => {
+		const r = runs.get(runOf(arg));
+		if (!r) throw new Error('This test run is over');
+		return r;
+	};
+	deps.registerUi?.({
+		state: arg => toWire(live(arg).store.get(), Date.now()),
+		stop: arg => void live(arg).abort(),
+	});
 	let running = false;
 	let runLabel = '';
 
@@ -113,7 +137,14 @@ export function createDevCommand(deps: DevDeps): Command {
 		const store = createRunStore();
 		let view: MountControl | undefined;
 		let shown: Promise<void> | undefined;
-		if (ctx.mount) {
+		let token: string | undefined;
+		if (!ctx.mount && ctx.view) {
+			// A yena app's view asks the run's state while it runs and closes itself once it is over.
+			token = randomUUID();
+			runs.set(token, {store, abort: () => controller.abort()});
+			shown = ctx.view({kind: 'module', data: {module: 'dev', view: 'tests', props: {run: token}}});
+			shown.catch(err => log.warn('test view failed', {err}));
+		} else if (ctx.mount) {
 			const ui = await deps.loadUi();
 			shown = ctx.mount(
 				control => {
@@ -144,7 +175,9 @@ export function createDevCommand(deps: DevDeps): Command {
 			unsubscribe();
 			reportTests(true);
 			view?.close();
-			if (shown) await shown.catch(() => {});
+			// The app's view sees the end at its next ask; one that stopped asking is not waited for long.
+			if (shown) await Promise.race([shown.catch(() => {}), new Promise(r => setTimeout(r, token ? VIEW_END_MS : 0x7fffffff).unref())]);
+			if (token) runs.delete(token);
 		}
 		const columns = view?.host?.columns() ?? FALLBACK_COLUMNS;
 		const state = store.get();

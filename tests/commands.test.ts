@@ -432,3 +432,28 @@ test('a cargo suite skipped without cargo does not fail the run', async () => {
 		rmSync(path.join(root, 'modules', 'rusty'), {recursive: true, force: true});
 	}
 });
+
+test('in a yena app the test view asks the run\'s state by calls; the run waits for it to see the end', async () => {
+	let calls: Record<string, (arg: unknown) => unknown> | undefined;
+	const command = createDevCommand({root, loadUi: noUi, spawn, registerUi: c => void (calls = c)});
+	const phases: string[] = [];
+	let token = '';
+	const {printed, ctx} = context({
+		view: async spec => {
+			const data = spec.data as {module: string; view: string; props: {run: string}};
+			assert.deepEqual([data.module, data.view], ['dev', 'tests']);
+			token = data.props.run;
+			for (;;) {
+				const s = calls!['state']!({run: token}) as {phase: string; suites: {dots: string}[]};
+				phases.push(s.phase);
+				if (s.phase === 'done' || s.phase === 'cancelled') return;
+				await new Promise(r => setTimeout(r, 5));
+			}
+		},
+	});
+	await command.run(['test', 'a'], ctx);
+	assert.equal(phases.at(-1), 'done');
+	assert.match(printed.at(-1) as string, /^Tests: 2\/2 passed/);
+	assert.throws(() => calls!['state']!({run: token}), /over/);
+	assert.throws(() => calls!['stop']!({run: 5}), /Invalid/);
+});
