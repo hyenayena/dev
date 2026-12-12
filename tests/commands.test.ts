@@ -348,6 +348,10 @@ test('runs through the console bridge (ctx.signal) print the summary without bar
 	const braille = /[\u2800-\u28ff]/;
 	assert.ok(!braille.test(bridged.printed.at(-1) as string));
 	assert.ok(braille.test(plain.printed.at(-1) as string));
+	// The yena app's runs carry a signal (Esc stops them) and still show the bars.
+	const app = context({signal: new AbortController().signal, origin: 'ui'});
+	await command.run(['test', 'a'], app.ctx);
+	assert.ok(braille.test(app.printed.at(-1) as string));
 });
 
 test('a root given as a function is asked on every run, and its error ends the run cleanly', async () => {

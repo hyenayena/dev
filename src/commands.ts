@@ -181,7 +181,8 @@ export function createDevCommand(deps: DevDeps): Command {
 		}
 		const columns = view?.host?.columns() ?? FALLBACK_COLUMNS;
 		const state = store.get();
-		printStyled(ctx, summaryBlocks(state, {columns, bars: ctx.signal === undefined}));
+		// The assistant's and jobs' runs (a signal, from the bridge) leave out the bars; the yena app's runs (a signal too) show them.
+		printStyled(ctx, summaryBlocks(state, {columns, bars: ctx.signal === undefined || ctx.origin === 'ui'}));
 		if (namePattern !== undefined && state.phase !== 'cancelled' && state.suites.every(s => s.states.length === 0)) {
 			printStyled(ctx, [line(span(`No test matched --name ${sanitizeText(namePattern, 80)}`, {tone: 'warn'}))]);
 		}
