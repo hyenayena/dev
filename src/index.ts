@@ -7,7 +7,12 @@ import {ownRootOf, targetRoot} from './root.js';
 import {killAll} from './spawn.js';
 import {removeLiveTempDirs} from './tmp.js';
 
-let exitHookInstalled = false;
+let exitHook: (() => void) | undefined;
+
+const cleanUp = (): void => {
+	killAll();
+	removeLiveTempDirs();
+};
 
 const loadUi = (): Promise<DevUi> => import('./ui/mount.js').then(m => ({buildTestView: m.buildTestView}));
 
@@ -15,6 +20,12 @@ const plugin: ModulePlugin = host => {
 	const log = host.log ?? noopLog;
 	const moduleDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 	log.debug('plugin loaded');
+	// A reload (mod reload): a run of this copy stops (its children and temp dirs go) and its exit hook too.
+	host.onDispose?.(() => {
+		cleanUp();
+		if (exitHook) process.off('exit', exitHook);
+		exitHook = undefined;
+	});
 	return [
 		createDevCommand({
 			// Found at each run, so a checkout that appears later (or a host that names one) is used.
@@ -24,12 +35,9 @@ const plugin: ModulePlugin = host => {
 			events: host.events,
 			...(host.registerUi && {registerUi: host.registerUi}),
 			onRun: () => {
-				if (exitHookInstalled) return;
-				exitHookInstalled = true;
-				process.once('exit', () => {
-					killAll();
-					removeLiveTempDirs();
-				});
+				if (exitHook) return;
+				exitHook = cleanUp;
+				process.once('exit', exitHook);
 			},
 		}),
 	];
