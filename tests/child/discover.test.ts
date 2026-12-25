@@ -23,7 +23,7 @@ test('the discovered count equals the number of results of a real run', async ()
 		suiteFixtures,
 		{DEV_SENTINEL: path.join(work, 'real-sentinel')},
 	);
-	const results = real.lines.filter(l => l.startsWith('{"dev":1'));
+	const results = real.lines.filter(l => l.startsWith('{"dev":1') && !l.includes('"kind":"output"'));
 	assert.equal(record.total, results.length);
 	assert.equal(record.total, 7);
 });

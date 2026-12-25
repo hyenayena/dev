@@ -5,7 +5,7 @@ import {sanitizeText} from './kit.js';
 import {parseCargoScript} from './cargo.js';
 import {noopLog} from './log.js';
 
-export type Suite = {name: string; dir: string; script: string; files?: string[]; kind?: 'node' | 'cargo'; manifest?: string};
+export type Suite = {name: string; dir: string; script: string; files?: string[]; kind?: 'node' | 'cargo'; manifest?: string; namePattern?: string};
 
 export const isCargo = (suite: Suite): boolean => suite.kind === 'cargo';
 export const suiteLabel = (suite: Suite): string => (isCargo(suite) ? `${suite.name} (cargo)` : suite.name);

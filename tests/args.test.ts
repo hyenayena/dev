@@ -12,6 +12,15 @@ test('suites, files and a name pattern, in any order and both flag spellings', (
 	assert.equal(parseDevArgs(['--name=^policy']).name, '^policy');
 });
 
+test('--failed, --changed and --at', () => {
+	assert.deepEqual(parseDevArgs(['--changed', '--at', 'x']), {suites: [], files: [], changed: true, at: 'x'});
+	assert.deepEqual(parseDevArgs(['a', '--failed']), {suites: ['a'], files: [], failed: true});
+	assert.throws(() => parseDevArgs(['--failed', '--changed']), /--failed goes without/);
+	assert.throws(() => parseDevArgs(['--failed', '--name', 'x']), /--failed goes without/);
+	assert.throws(() => parseDevArgs(['a', '--changed']), /finds the suites itself/);
+	assert.throws(() => parseDevArgs(['--at', 'a', '--at=b']), /given twice/);
+});
+
 test('bad options are errors', () => {
 	assert.throws(() => parseDevArgs(['--file']), {message: '--file needs a value'});
 	assert.throws(() => parseDevArgs(['--file', '--name', 'x']), {message: '--file needs a value'});

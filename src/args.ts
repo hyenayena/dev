@@ -2,6 +2,9 @@ export type DevArgs = {
 	suites: string[];
 	files: string[];
 	name?: string;
+	at?: string;
+	changed?: boolean;
+	failed?: boolean;
 };
 
 const MAX_FILES = 50;
@@ -33,11 +36,23 @@ export function parseDevArgs(args: string[]): DevArgs {
 			if (value === '' || value.length > MAX_NAME || CONTROL.test(value)) throw new Error(`--name needs a pattern of 1 to ${MAX_NAME} characters`);
 			if (out.name !== undefined) throw new Error('--name is given twice');
 			out.name = value;
+		} else if (arg === '--at' || arg.startsWith('--at=')) {
+			const [value, at] = takeValue('--at', args, i);
+			i = at;
+			if (value === '' || CONTROL.test(value)) throw new Error('--at needs a folder');
+			if (out.at !== undefined) throw new Error('--at is given twice');
+			out.at = value;
+		} else if (arg === '--changed') {
+			out.changed = true;
+		} else if (arg === '--failed') {
+			out.failed = true;
 		} else if (arg.startsWith('-')) {
 			throw new Error(`Unknown option: ${arg.slice(0, 32)}`);
 		} else if (!out.suites.includes(arg)) {
 			out.suites.push(arg);
 		}
 	}
+	if (out.failed && (out.changed || out.files.length > 0 || out.name !== undefined)) throw new Error('--failed goes without --changed, --file and --name');
+	if (out.changed && (out.files.length > 0 || out.suites.length > 0)) throw new Error('--changed finds the suites itself: leave out the suites and --file');
 	return out;
 }

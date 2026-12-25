@@ -52,7 +52,7 @@ test('dev and dev help show the help through ctx.showHelp, or print the usage wi
 
 test('unknown subcommands and extra arguments are usage errors', async () => {
 	const command = createDevCommand({root, loadUi: noUi, spawn});
-	await assert.rejects(async () => command.run(['nope'], context().ctx), {message: 'Unknown subcommand: nope. Usage: dev test|typecheck|check [suite…] [--file <path>]… [--name <pattern>]'});
+	await assert.rejects(async () => command.run(['nope'], context().ctx), {message: 'Unknown subcommand: nope. Usage: dev test|typecheck|check [suite…] [--file <path>]… [--name <pattern>] [--failed] [--changed] [--at <folder>]'});
 	await assert.rejects(async () => command.run(['test', '--bogus'], context().ctx), {message: 'Unknown option: --bogus'});
 	await assert.rejects(async () => command.run(['typecheck', '--name', 'x'], context().ctx), /apply to tests/);
 	await assert.rejects(async () => command.run(['test', 'zzz'], context().ctx), {message: 'Unknown test suite: zzz. Known: host, a'});
@@ -295,10 +295,51 @@ test('the run lock is shared by typecheck and check and released after a refused
 test('each subcommand shows its own usage', () => {
 	const usages = createDevCommand({root, loadUi: noUi, spawn}).subcommands!.map(s => s.usage);
 	assert.deepEqual(usages, [
-		'dev test [suite…] [--file <path>]… [--name <pattern>]',
-		'dev typecheck [suite…]',
-		'dev check [suite…] [--file <path>]… [--name <pattern>]',
+		'dev test [suite…] [--file <path>]… [--name <pattern>] [--failed] [--changed] [--at <folder>]',
+		'dev typecheck [suite…] [--changed] [--at <folder>]',
+		'dev check [suite…] [--file <path>]… [--name <pattern>] [--failed] [--changed] [--at <folder>]',
 	]);
+});
+
+test('--failed runs again only what failed, until it passes', async () => {
+	mkdirSync(path.join(root, 'modules', 'a', 't'), {recursive: true});
+	writeFileSync(path.join(root, 'modules', 'a', 't', 'again.test.ts'), '');
+	let fails = true;
+	const seen: string[][] = [];
+	const flaky: SpawnFn = async (args, options) => {
+		if (args.some(a => a.endsWith('discover.ts'))) return done;
+		seen.push(args);
+		options.onLine(JSON.stringify({dev: 1, kind: fails ? 'fail' : 'pass', name: 'again (1)', file: 't/again.test.ts', ms: 1, error: 'first', detail: '+ 1\n- 2\nat t/again.test.ts:3:4'}));
+		options.onLine(JSON.stringify({dev: 1, kind: 'output', file: 't/again.test.ts', text: 'printed'}));
+		return {...done, code: fails ? 1 : 0};
+	};
+	const command = createDevCommand({root, loadUi: noUi, spawn: flaky});
+	const go = async (...args: string[]): Promise<string> => {
+		const c = context();
+		await command.run(args, c.ctx);
+		return c.printed.join('\n');
+	};
+	assert.equal(await go('test', '--failed'), 'No failed tests to run again');
+	const out = await go('test', 'a');
+	assert.match(out, /› again \(1\)\n {2}first\n {4}\+ 1\n {4}- 2\n {4}at t\/again\.test\.ts:3:4\n {2}printed by t\/again\.test\.ts:\n {4}printed/);
+	fails = false;
+	await go('check', '--failed');
+	assert.deepEqual(seen.at(-1)!.slice(-2), ['--test-name-pattern=(?:^| )(?:again \\(1\\))$', 't/again.test.ts']);
+	assert.equal(await go('test', '--failed'), 'No failed tests to run again');
+	await assert.rejects(go('typecheck', '--failed'), /apply to tests/);
+});
+
+test('--at checks another checkout and says which', async () => {
+	const other = realpathSync(mkdtempSync(path.join(tmpdir(), 'dev-at-')));
+	writeFileSync(path.join(other, 'package.json'), JSON.stringify({scripts: {test: 'node --test "t/*.test.ts"'}}));
+	const cwds: string[] = [];
+	const command = createDevCommand({root, at: f => (assert.equal(f, 'web'), other), loadUi: noUi, spawn: (args, o) => (cwds.push(o.cwd), spawn(args, o))});
+	const {printed, ctx} = context();
+	await command.run(['test', '--at', 'web'], ctx);
+	assert.equal(printed[0], `Checking ${other}`);
+	assert.ok(cwds.every(d => d === other));
+	rmSync(other, {recursive: true, force: true});
+	await assert.rejects(async () => createDevCommand({root, loadUi: noUi, spawn}).run(['test', '--at', 'x'], context().ctx), /--at is not available/);
 });
 
 test('several suites run in one go, in suite order', async () => {
@@ -307,7 +348,7 @@ test('several suites run in one go, in suite order', async () => {
 		if (!args.some(a => a.endsWith('discover.ts'))) cwds.push(options.cwd);
 		return spawn(args, options);
 	};
-	const command = createDevCommand({root, loadUi: noUi, spawn: tracking});
+	const command = createDevCommand({root, loadUi: noUi, spawn: tracking, parallel: () => undefined});
 	await command.run(['test', 'a', 'host', 'a'], context().ctx);
 	assert.deepEqual(cwds, [root, path.join(root, 'modules', 'a')]);
 });

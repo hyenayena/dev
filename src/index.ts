@@ -3,7 +3,8 @@ import {fileURLToPath} from 'node:url';
 import type {ModulePlugin} from '../../../src/api.js';
 import {createDevCommand, type DevUi} from './commands.js';
 import {noopLog} from './log.js';
-import {ownRootOf, targetRoot} from './root.js';
+import {atRoot, ownRootOf, targetRoot} from './root.js';
+import {failedStore} from './failed.js';
 import {killAll} from './spawn.js';
 import {removeLiveTempDirs} from './tmp.js';
 
@@ -30,6 +31,8 @@ const plugin: ModulePlugin = host => {
 		createDevCommand({
 			// Found at each run, so a checkout that appears later (or a host that names one) is used.
 			root: () => targetRoot(ownRootOf(moduleDir, host.build), host.build),
+			at: folder => atRoot(folder, '/workplace'),
+			failed: failedStore(host.dataDir, log),
 			log,
 			loadUi,
 			events: host.events,

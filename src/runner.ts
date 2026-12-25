@@ -1,3 +1,4 @@
+import {availableParallelism} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import type {Logger} from '../../../src/api.js';
 import type {DotState} from './kit.js';
@@ -20,15 +21,22 @@ export type RunDeps = {
 	spawn: SpawnFn;
 	namePattern?: string;
 	findCargo?: () => string | undefined;
+	parallel?: Parallel;
 };
 
-export type ResultLine = {kind: 'pass' | 'fail' | 'skip' | 'todo'; name: string; file: string; ms: number; error?: string};
+/** How many suites run side by side, and how many test files of each. */
+export type Parallel = {suites: number; files: number};
+
+export type ResultLine = {kind: 'pass' | 'fail' | 'skip' | 'todo'; name: string; file: string; ms: number; error?: string; detail?: string};
 
 const DISCOVER = fileURLToPath(new URL('./child/discover.ts', import.meta.url));
 const REPORTER = fileURLToPath(new URL('./child/reporter.ts', import.meta.url));
 const DISCOVERY_PARALLEL = 4;
+const SUITES_PARALLEL = 3;
+const FILES_PER_SUITE = 3;
 const DISCOVERY_TIMEOUT_MS = 30_000;
 const MAX_FAILURES = 200;
+const MAX_DETAIL = 4000;
 const MAX_TOTAL = 1_000_000;
 const KINDS = new Set(['pass', 'fail', 'skip', 'todo']);
 
@@ -48,7 +56,18 @@ export function parseResultLine(line: string): ResultLine | undefined {
 			ms: typeof value.ms === 'number' && Number.isFinite(value.ms) ? value.ms : 0,
 		};
 		if (typeof value.error === 'string') result.error = capped(value.error);
+		if (typeof value.detail === 'string') result.detail = capped(value.detail, MAX_DETAIL);
 		return result;
+	} catch {
+		return undefined;
+	}
+}
+
+export function parseOutputLine(line: string): {file: string; text: string} | undefined {
+	if (!line.startsWith('{"dev":1,"kind":"output"')) return undefined;
+	try {
+		const value = JSON.parse(line) as Record<string, unknown>;
+		return typeof value.file === 'string' && typeof value.text === 'string' ? {file: capped(value.file), text: capped(value.text, MAX_DETAIL)} : undefined;
 	} catch {
 		return undefined;
 	}
@@ -72,6 +91,16 @@ const withTsx = (nodeArgs: string[]): string[] => {
 	}
 	return [...nodeArgs, '--import', 'tsx'];
 };
+
+/**
+ * Two test files a CPU, shared between the suites: many files mostly wait. On 10 CPUs a full run took 71 s instead of
+ * 119 s (2026-12-25); with node's own default for every suite (27 to 36 files at once) tests that wait on a clock
+ * failed at random in each run.
+ */
+export function parallelFor(suites: number, cpus = availableParallelism()): Parallel | undefined {
+	const side = Math.min(suites, Math.floor((cpus - 1) / FILES_PER_SUITE), SUITES_PARALLEL);
+	return side < 2 ? undefined : {suites: side, files: Math.floor((2 * (cpus - 1)) / side)};
+}
 
 const count = (states: DotState[], wanted: DotState): number => states.filter(s => s === wanted).length;
 
@@ -165,7 +194,8 @@ async function execute(deps: RunDeps, log: Logger): Promise<RunOutcome> {
 	let next = 0;
 	const worker = async (): Promise<void> => {
 		while (!signal.aborted && next < runnable.length) {
-			await discover(runnable[next++] as Suite);
+			const suite = runnable[next++] as Suite;
+			if (suite.namePattern === undefined) await discover(suite);
 		}
 	};
 	if (deps.namePattern === undefined) await Promise.all(Array.from({length: Math.min(DISCOVERY_PARALLEL, runnable.length)}, worker));
@@ -177,10 +207,14 @@ async function execute(deps: RunDeps, log: Logger): Promise<RunOutcome> {
 	});
 	store.flush();
 
-	for (const suite of runnable) {
-		if (signal.aborted) break;
-		await runSuite(suite, scripts.get(suite.name) as TestScript);
-	}
+	// Side by side the big suites start first, so that none is left running alone at the end.
+	const side = deps.parallel?.suites ?? 1;
+	const plannedOf = new Map(store.get().suites.map(s => [s.name, s.planned]));
+	const waiting = side > 1 ? [...runnable].sort((a, b) => (plannedOf.get(b.name) ?? 0) - (plannedOf.get(a.name) ?? 0)) : [...runnable];
+	const runner = async (): Promise<void> => {
+		for (let suite = waiting.shift(); suite !== undefined && !signal.aborted; suite = waiting.shift()) await runSuite(suite, scripts.get(suite.name) as TestScript);
+	};
+	await Promise.all(Array.from({length: side}, runner));
 
 	// Cargo suites run after the node ones and have no discovery pass (cargo test compiles first, which is slow).
 	if (cargoSuites.length > 0 && !signal.aborted) {
@@ -200,6 +234,7 @@ async function execute(deps: RunDeps, log: Logger): Promise<RunOutcome> {
 
 	async function runSuite(suite: Suite, script: TestScript): Promise<void> {
 		const started = Date.now();
+		const namePattern = deps.namePattern ?? suite.namePattern;
 		patch(suite.name, s => {
 			s.status = 'running';
 		});
@@ -224,7 +259,8 @@ async function execute(deps: RunDeps, log: Logger): Promise<RunOutcome> {
 					`--test-reporter=${REPORTER}`,
 					'--test-reporter-destination=stdout',
 					...script.testArgs,
-					...(deps.namePattern === undefined ? [] : [`--test-name-pattern=${deps.namePattern}`]),
+					...(deps.parallel && !script.testArgs.some(a => a.startsWith('--test-concurrency')) ? [`--test-concurrency=${deps.parallel.files}`] : []),
+					...(namePattern === undefined ? [] : [`--test-name-pattern=${namePattern}`]),
 					...script.globs,
 				],
 				{
@@ -232,6 +268,13 @@ async function execute(deps: RunDeps, log: Logger): Promise<RunOutcome> {
 					env: {TMPDIR: tmp},
 					signal,
 					onLine: line => {
+						const printed = parseOutputLine(line);
+						if (printed) {
+							patch(suite.name, s => {
+								s.output = {...s.output, [printed.file]: printed.text};
+							});
+							return;
+						}
 						const item = parseResultLine(line);
 						if (!item) return;
 						const dot: DotState = item.kind === 'fail' ? 'fail' : item.kind === 'pass' ? 'pass' : 'skip';
@@ -239,7 +282,7 @@ async function execute(deps: RunDeps, log: Logger): Promise<RunOutcome> {
 							s.states.push(dot);
 							if (s.states.length > s.planned) s.planned = s.states.length;
 							if (item.kind === 'fail' && s.failures.length < MAX_FAILURES) {
-								s.failures.push({file: item.file, name: item.name, ...(item.error === undefined ? {} : {error: item.error})});
+								s.failures.push({file: item.file, name: item.name, ...(item.error === undefined ? {} : {error: item.error}), ...(item.detail === undefined ? {} : {detail: item.detail})});
 							}
 						});
 					},

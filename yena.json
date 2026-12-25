@@ -1,13 +1,13 @@
 {
 	"name": "dev",
-	"version": "0.8.7",
+	"version": "0.8.8",
 	"category": "dev",
 	"skill": "SKILL.md",
 	"description": "Development tools: dev test runs every test suite with a live progress bar",
 	"runtime": "node",
 	"entry": "src/index.ts",
 	"ui": "src/ui/app.tsx",
-	"export": {"deny": []},
+	"export": {"deny": ["failed.json"]},
 	"dependencies": {
 		"core": {
 			"source": "core",

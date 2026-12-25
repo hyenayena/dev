@@ -3,7 +3,7 @@ import {existsSync, mkdtempSync, realpathSync, rmSync, utimesSync} from 'node:fs
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {after, test} from 'node:test';
-import {parseDiscoveryLine, parseResultLine, runTests} from '../src/runner.js';
+import {parallelFor, parseDiscoveryLine, parseResultLine, runTests} from '../src/runner.js';
 import {killAll, spawnNode, type SpawnFn, type SpawnOptions, type SpawnResult} from '../src/spawn.js';
 import {createRunStore} from '../src/store.js';
 import type {Suite} from '../src/suites.js';
@@ -364,4 +364,38 @@ test('a run sweeps stale yena-dev dirs in the real tmpdir and keeps fresh ones',
 		rmSync(staleDir, {recursive: true, force: true});
 		rmSync(freshDir, {recursive: true, force: true});
 	}
+});
+
+test('suites run side by side, the biggest first, sharing the test files at once between them', async () => {
+	const store = createRunStore();
+	let now = 0;
+	let most = 0;
+	const order: number[] = [];
+	const args: string[][] = [];
+	const planned = [1, 5, 3];
+	let discoverIndex = 0;
+	const spawn: SpawnFn = async (a, options) => {
+		if (a.some(x => x.endsWith('discover.ts'))) {
+			options.onLine(discovered(planned[discoverIndex++] as number));
+			return ok;
+		}
+		args.push(a);
+		order.push(store.get().suites.filter(s => s.status === 'running').at(-1)?.planned ?? 0);
+		most = Math.max(most, ++now);
+		await new Promise(r => setTimeout(r, 20));
+		now--;
+		return ok;
+	};
+	await runTests({suites: [suite('a'), suite('b'), suite('c')], signal: new AbortController().signal, store, spawn, parallel: {suites: 2, files: 4}});
+	assert.equal(most, 2);
+	assert.equal(order[0], 5);
+	assert.ok(args.every(a => a.includes('--test-concurrency=4')));
+	assert.deepEqual(store.get().suites.map(s => s.name), ['a', 'b', 'c'], 'the summary keeps the order of the suites');
+});
+
+test('parallelFor: one suite, or few CPUs, run as before', () => {
+	assert.equal(parallelFor(1, 10), undefined);
+	assert.equal(parallelFor(5, 4), undefined);
+	const p = parallelFor(21, 10);
+	assert.ok(p && p.suites > 1 && p.files >= 1);
 });

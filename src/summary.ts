@@ -1,9 +1,11 @@
 import type {SpanTone, StyledBlock, StyledSpan} from '../../../src/api.js';
-import {brailleCells, brailleRows, line, MAX_SPANS, sanitizeText, span, stringCells, type BrailleCell, type DotState, type Tone} from './kit.js';
+import {sanitizeBlock, brailleCells, brailleRows, line, MAX_SPANS, sanitizeText, span, stringCells, type BrailleCell, type DotState, type Tone} from './kit.js';
 import {formatDuration} from './format.js';
 import type {RunState, SuiteState} from './store.js';
 
 const MAX_FAILURES_SHOWN = 50;
+/** Lines of details (diffs, calls, output) in one summary: a run that fails everywhere still fits the reader. */
+const MAX_DETAIL_LINES = 200;
 
 const count = (states: DotState[], wanted: DotState): number => states.filter(s => s === wanted).length;
 
@@ -107,8 +109,18 @@ export function summaryBlocks(state: RunState, options: {columns: number; bars?:
 		for (const row of brailleRows(brailleCells(states), width).rows) blocks.push(line(...barSpans(row)));
 	}
 
-	const failures = state.suites.flatMap(s => s.failures);
-	for (const f of failures.slice(0, MAX_FAILURES_SHOWN)) {
+	const failures = state.suites.flatMap(s => s.failures.map(f => ({...f, output: s.output?.[f.file], suite: s.name})));
+	let left = MAX_DETAIL_LINES;
+	let cut = 0;
+	const detail = (text: string, tone?: SpanTone): void => {
+		const all = sanitizeBlock(text).split('\n');
+		const shown = all.slice(0, left);
+		left -= shown.length;
+		cut += all.length - shown.length;
+		for (const l of shown) blocks.push(line(tone === undefined ? `    ${l}` : span(`    ${l}`, {tone})));
+	};
+	const shown = failures.slice(0, MAX_FAILURES_SHOWN);
+	for (const [i, f] of shown.entries()) {
 		const file = sanitizeText(f.file, 200);
 		blocks.push(
 			line(
@@ -119,7 +131,14 @@ export function summaryBlocks(state: RunState, options: {columns: number; bars?:
 			),
 		);
 		if (f.error) blocks.push(line(`  ${sanitizeText(f.error, 500)}`));
+		if (f.detail) detail(f.detail);
+		const last = !shown.slice(i + 1).some(o => o.suite === f.suite && o.file === f.file);
+		if (last && f.output && left > 0) {
+			blocks.push(line(span(`  printed by ${sanitizeText(f.file, 200)}:`, {tone: 'muted'})));
+			detail(f.output, 'muted');
+		}
 	}
+	if (cut > 0) blocks.push(line(span(`+${cut} more lines of details; run the files on their own to see them`, {tone: 'warn'})));
 	if (failures.length > MAX_FAILURES_SHOWN) blocks.push(line(span(`+${failures.length - MAX_FAILURES_SHOWN} more failures`, {tone: 'warn'})));
 	return blocks;
 }

@@ -19,11 +19,13 @@ Each suite's `package.json` `test` script is parsed (`src/script.ts`), never run
 
 ### 3. Run
 
-Suites run one after another with the script's own flags plus `src/child/reporter.ts`, which prints one NDJSON record per test. Anything else on stdout is ignored.
+Suites run with the script's own flags plus `src/child/reporter.ts`, which prints one NDJSON record per test, and one with the end of the output of each file that had a failure (node does not say which test printed it). Anything else on stdout is ignored.
+
+Up to 3 suites run side by side, sharing two test files per CPU between them (`parallelFor` in `src/runner.ts`, passed as `--test-concurrency`). One suite, or fewer than 7 CPUs, runs with node's own default. More files at once make tests that wait on a clock fail at random.
 
 ## Typecheck
 
-`dev typecheck` parses each suite's `typecheck` script (`src/typecheck.ts`), never through a shell. Only `tsc` steps with `--noEmit` and `-p/--project <path>`, joined by `&&`, are accepted. The tsc realpath must be inside the root; `--noEmit` is appended. Diagnostics are sanitized.
+`dev typecheck` parses each suite's `typecheck` script (`src/typecheck.ts`), never through a shell. Only `tsc` steps with `--noEmit` and `-p/--project <path>`, joined by `&&`, are accepted. The tsc realpath must be inside the root or its `node_modules`; `--noEmit` is appended. Diagnostics are sanitized.
 
 ## Cargo suites
 
@@ -66,6 +68,7 @@ A run reports one row (`dev test|typecheck|check`) to the console panel through 
 |---|---|
 | `index.ts`, `commands.ts`, `args.ts` | The plugin, the command, its options |
 | `root.ts` | Which checkout is tested |
+| `changed.ts`, `failed.ts` | `--changed` and `--failed` |
 | `suites.ts`, `script.ts`, `typecheck.ts`, `cargo.ts` | Finding suites and parsing their scripts |
 | `runner.ts`, `spawn.ts` | The run; `spawn.ts` is the only place that spawns |
 | `tmp.ts` | The temp folders: make, remove, sweep, heartbeat |
@@ -79,6 +82,7 @@ A run reports one row (`dev test|typecheck|check`) to the console panel through 
 ## Residual risks
 
 - **Full rights:** test scripts and test files of the other modules run with full rights, as they would from a shell. These variables are removed from the child environment, the others are inherited: `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `NODE_TEST_CONTEXT` and `YENA_DEV_CHILD` (set in the yena process the dev launcher started; inherited, it would turn the host's overlay off in the tests).
+- **`--at` runs the code of a stage or a worktree with the same full rights,** outside the chat's sandbox. The folder must resolve into `/workplace` or `/stage`, and the command asks (`confirm`).
 - **Discovery imports test files,** so their top-level code runs. Temp files go to the private `TMPDIR`; other side effects are not contained. Tests registered asynchronously or as subtests are not in the plan; the bar grows when more results arrive than planned.
 - **Children** run in their own process group. Cancel sends SIGTERM to the group and SIGKILL after 3 s, and an exit hook sends SIGKILL to live groups. SIGINT/SIGTERM/SIGHUP handlers stop the children in headless mode only; in the UI none are installed, so SIGTERM/SIGKILL on yena itself can leave a run alive until it ends.
 - **`-p` in a `typecheck` script** may point outside the suite dir (tsc only reads that tsconfig); low risk.

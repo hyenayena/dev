@@ -2,7 +2,7 @@ import type {DotState} from './kit.js';
 
 export type SuiteStatus = 'pending' | 'running' | 'passed' | 'failed' | 'error' | 'cancelled' | 'skipped';
 
-export type Failure = {file: string; name: string; error?: string};
+export type Failure = {file: string; name: string; error?: string; detail?: string};
 
 export type SuiteState = {
 	name: string;
@@ -10,6 +10,8 @@ export type SuiteState = {
 	states: DotState[];
 	status: SuiteStatus;
 	failures: Failure[];
+	/** What the files with a failure printed, by file (the end of it). */
+	output?: Record<string, string>;
 	ms?: number;
 	note?: string;
 };
@@ -34,7 +36,7 @@ const THROTTLE_MS = 50;
 
 const copy = (state: RunState): RunState => ({
 	...state,
-	suites: state.suites.map(s => ({...s, states: s.states.slice(), failures: s.failures.slice()})),
+	suites: state.suites.map(s => ({...s, states: s.states.slice(), failures: s.failures.slice(), ...(s.output && {output: {...s.output}})})),
 });
 
 export function createRunStore(now: () => number = Date.now): RunStore {

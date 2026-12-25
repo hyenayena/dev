@@ -1,9 +1,12 @@
 import {randomUUID} from 'node:crypto';
+import {existsSync, realpathSync} from 'node:fs';
 import type {Command, CommandContext, EventBus, Logger, MountControl, StyledBlock, StyledSpan, UiCalls, UiElement} from '../../../src/api.js';
 import {parseDevArgs} from './args.js';
 import {formatDuration} from './format.js';
 import {line, printStyled, reportActivity, sanitizeText, span, stringCells, type ActivityState} from './kit.js';
-import {runTests} from './runner.js';
+import {findChanged} from './changed.js';
+import {afterRun, failedStore, failedSuites, type FailedStore} from './failed.js';
+import {type Parallel, parallelFor, runTests} from './runner.js';
 import {spawnNode, type SpawnFn} from './spawn.js';
 import {createRunStore, type RunStore} from './store.js';
 import {assignFiles, findSuites, selectSuites, type Suite} from './suites.js';
@@ -27,6 +30,10 @@ export type DevUi = {
 
 export type DevDeps = {
 	root: string | (() => string);
+	/** The checkout --at names. */
+	at?: (folder: string) => string;
+	failed?: FailedStore;
+	parallel?: (suites: number) => Parallel | undefined;
 	log?: Logger;
 	loadUi: () => Promise<DevUi>;
 	spawn?: SpawnFn;
@@ -36,13 +43,19 @@ export type DevDeps = {
 	registerUi?: (calls: UiCalls) => void;
 };
 
-const ARGS = '[suite…] [--file <path>]… [--name <pattern>]';
+const ARGS = '[suite…] [--file <path>]… [--name <pattern>] [--failed] [--changed] [--at <folder>]';
 const LINE = `dev test|typecheck|check ${ARGS}`;
 const USAGE = 'dev <subcommand>';
 const SUITE = {name: 'suite', description: 'host or a module name; none: all of them'};
+const SHARED_OPTIONS = [
+	{name: '--changed', description: 'Only the modules changed since the last push, those that depend on them directly, and the host'},
+	{name: '--at', value: '<folder>', description: 'Check another checkout: a stage or a git worktree'},
+];
 const TEST_OPTIONS = [
 	{name: '--file', value: '<path>', description: 'Run only this test file', repeatable: true},
 	{name: '--name', value: '<pattern>', description: 'Run only the tests whose name matches (a regular expression)'},
+	{name: '--failed', description: 'Run only the tests that failed last time'},
+	...SHARED_OPTIONS,
 ];
 const FILE_NOTE = '--file: absolute, relative to the one named suite, or relative to the yena root';
 const NOTES = [
@@ -94,6 +107,8 @@ export function createDevCommand(deps: DevDeps): Command {
 		state: arg => toWire(live(arg).store.get(), Date.now()),
 		stop: arg => void live(arg).abort(),
 	});
+	const failedTests = deps.failed ?? failedStore(undefined, log);
+	const parallel = deps.parallel ?? parallelFor;
 	let running = false;
 	let runLabel = '';
 
@@ -133,7 +148,7 @@ export function createDevCommand(deps: DevDeps): Command {
 		return results.length - passed;
 	};
 
-	const testPhase = async (suites: Suite[], controller: AbortController, ctx: CommandContext, namePattern?: string): Promise<number> => {
+	const testPhase = async (suites: Suite[], controller: AbortController, ctx: CommandContext, root: string, namePattern?: string): Promise<number> => {
 		const store = createRunStore();
 		let view: MountControl | undefined;
 		let shown: Promise<void> | undefined;
@@ -170,7 +185,8 @@ export function createDevCommand(deps: DevDeps): Command {
 		reportTests(true);
 		const unsubscribe = store.subscribe(() => reportTests(false));
 		try {
-			await runTests({suites, signal: controller.signal, store, log, spawn: deps.spawn ?? spawnNode, ...(namePattern === undefined ? {} : {namePattern})});
+			const side = parallel(suites.length);
+			await runTests({suites, signal: controller.signal, store, log, spawn: deps.spawn ?? spawnNode, ...(side && {parallel: side}), ...(namePattern === undefined ? {} : {namePattern})});
 		} finally {
 			unsubscribe();
 			reportTests(true);
@@ -181,6 +197,7 @@ export function createDevCommand(deps: DevDeps): Command {
 		}
 		const columns = view?.host?.columns() ?? FALLBACK_COLUMNS;
 		const state = store.get();
+		if (state.phase !== 'cancelled') failedTests.set(root, afterRun(failedTests.get(root), suites, state, namePattern !== undefined));
 		// The assistant's and jobs' runs (a signal, from the bridge) leave out the bars; the yena app's runs (a signal too) show them.
 		printStyled(ctx, summaryBlocks(state, {columns, bars: ctx.signal === undefined || ctx.origin === 'ui'}));
 		if (namePattern !== undefined && state.phase !== 'cancelled' && state.suites.every(s => s.states.length === 0)) {
@@ -208,7 +225,7 @@ export function createDevCommand(deps: DevDeps): Command {
 				notes: [FILE_NOTE],
 				agent: 'confirm',
 			},
-			{name: 'typecheck', usage: 'dev typecheck [suite…]', description: 'Typecheck the suites with tsc', args: [SUITE], agent: 'confirm'},
+			{name: 'typecheck', usage: 'dev typecheck [suite…] [--changed] [--at <folder>]', description: 'Typecheck the suites with tsc', args: [SUITE], options: SHARED_OPTIONS, agent: 'confirm'},
 			{
 				name: 'check',
 				usage: `dev check ${ARGS}`,
@@ -225,19 +242,41 @@ export function createDevCommand(deps: DevDeps): Command {
 			if (!(SUBCOMMANDS as readonly string[]).includes(sub)) throw new Error(`Unknown subcommand: ${sub.slice(0, 64)}. Usage: ${LINE}`);
 			const mode = sub as Sub;
 			const opts = parseDevArgs(rest);
-			if (mode === 'typecheck' && (opts.files.length > 0 || opts.name !== undefined)) throw new Error('--file and --name apply to tests: use dev test or dev check');
+			if (mode === 'typecheck' && (opts.files.length > 0 || opts.name !== undefined || opts.failed)) throw new Error('--file, --name and --failed apply to tests: use dev test or dev check');
 			if (running) throw new Error('A dev run is already in progress');
 			running = true;
 			let removeSignals: (() => void) | undefined;
 			try {
-				const root = typeof deps.root === 'function' ? deps.root() : deps.root;
-				let testSuites = mode === 'typecheck' ? [] : selectSuites(findSuites(root, log), opts.suites);
+				let root: string;
+				if (opts.at === undefined) root = typeof deps.root === 'function' ? deps.root() : deps.root;
+				else if (deps.at) root = deps.at(opts.at);
+				else throw new Error('--at is not available here');
+				root = realpathSync(root);
+				if (opts.at !== undefined) ctx.print(`Checking ${sanitizeText(root, 300)}`);
+				if (opts.changed) {
+					const every = [...findSuites(root, log), ...findSuites(root, log, 'typecheck')];
+					const found = await findChanged(every, deps.spawn ?? spawnNode, ctx.signal ?? new AbortController().signal);
+					if (found.changed.length === 0) return ctx.print('Nothing changed since the last push (.md files do not count)');
+					ctx.print(`Changed: ${found.changed.join(', ')}${found.dependents.length > 0 ? ` · also checked: ${found.dependents.join(', ')}` : ''}`);
+					opts.suites = [...found.changed, ...found.dependents];
+				}
+				const known = (key: 'test' | 'typecheck'): Suite[] => {
+					const all = findSuites(root, log, key);
+					// Of the changed ones a module may have no script of this kind.
+					return opts.changed ? all.filter(s => opts.suites.includes(s.name)) : selectSuites(all, opts.suites);
+				};
+				let testSuites = mode === 'typecheck' ? [] : known('test');
+				if (opts.failed) {
+					testSuites = failedSuites(testSuites, failedTests.get(root), existsSync);
+					if (testSuites.length === 0) return ctx.print('No failed tests to run again');
+				}
 				if (opts.files.length > 0) testSuites = assignFiles(testSuites, opts.files, root);
-				const typecheckNames = opts.files.length > 0 ? testSuites.map(s => s.name) : opts.suites;
+				const byTests = opts.files.length > 0 || opts.failed === true;
+				const typecheckNames = byTests ? testSuites.map(s => s.name) : opts.suites;
 				const typecheckSuites =
 					mode === 'test'
 						? []
-						: selectSuites(findSuites(root, log, 'typecheck'), opts.files.length > 0 ? [] : opts.suites).filter(
+						: (byTests ? findSuites(root, log, 'typecheck') : known('typecheck')).filter(
 								s => typecheckNames.length === 0 || typecheckNames.includes(s.name),
 							);
 				if (mode !== 'test' && typecheckSuites.length === 0) throw new Error('No typecheck suites found');
@@ -257,7 +296,7 @@ export function createDevCommand(deps: DevDeps): Command {
 					if (mode !== 'test') failed += await typecheckPhase(typecheckSuites, controller, ctx, root);
 					if (mode !== 'typecheck') {
 						if (failed > 0) printStyled(ctx, [line(span('Tests skipped: the typecheck did not pass', {tone: 'warn'}))]);
-						else failed += await testPhase(testSuites, controller, ctx, opts.name);
+						else failed += await testPhase(testSuites, controller, ctx, root, opts.name);
 					}
 				} finally {
 					ctx.signal?.removeEventListener('abort', onAbort);

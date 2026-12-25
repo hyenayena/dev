@@ -102,9 +102,9 @@ export function layoutRun(state: RunState, columns: number, rows: number): Layou
 		if (fits()) return true;
 		if (collapse(indexes(s => s.status === 'passed'))) return true;
 		if (collapse(indexes(s => s.status === 'pending' || s.status === 'cancelled'))) return true;
-		const runningIndex = state.suites.findIndex(s => s.status === 'running');
-		if (runningIndex >= 0) {
-			const total = brailleRows(brailleCells(padded(state.suites[runningIndex] as SuiteState)), width).rows.length;
+		const runningSuites = state.suites.filter(s => s.status === 'running');
+		if (runningSuites.length > 0) {
+			const total = Math.max(...runningSuites.map(s => brailleRows(brailleCells(padded(s)), width).rows.length));
 			for (let max = total; max >= 1; max--) {
 				cfg.runningMax = max;
 				if (fits()) return true;

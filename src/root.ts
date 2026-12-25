@@ -12,7 +12,7 @@ export function isReadOnlyDir(dir: string): boolean {
 }
 
 /** The container's own checkout of yena (the host's checkout, mounted from the machine). */
-export const WORKPLACE_COPY = '/workplace/yena';
+export const WORKPLACE_COPY = '/workplace/yenapi';
 
 // A checkout on a server may have no modules/ (it is not tracked; the modules live in the image and the overlay).
 export const isCheckout = (dir: string): boolean => existsSync(path.join(dir, 'package.json')) && existsSync(path.join(dir, 'src', 'cli.ts'));
@@ -27,6 +27,23 @@ export function ownRootOf(moduleDir: string, build: BuildInfo | undefined): stri
 	const hostRoot = build?.root?.path;
 	if (hostRoot !== undefined && isCheckout(hostRoot)) return realpathSync(hostRoot);
 	throw new Error('dev finds no yena checkout: it is not inside one and the host names none; update the host');
+}
+
+/** Where another checkout may be given with --at: the projects, their worktrees and stages; the assistant writes there only while the project is isolated. */
+export const AT_DIRS = ['/workplace', '/stage'];
+
+/** The checkout a folder is or lies in (a stage, a git worktree), for --at. */
+export function atRoot(folder: string, base: string, allowed: readonly string[] = AT_DIRS): string {
+	let real: string;
+	try {
+		real = realpathSync(path.resolve(base, folder));
+	} catch {
+		throw new Error('--at: no such folder');
+	}
+	const top = allowed.flatMap(d => (existsSync(d) ? [realpathSync(d)] : [])).find(d => real.startsWith(d + path.sep));
+	if (top === undefined) throw new Error(`--at takes a folder in ${allowed.join(' or ')}`);
+	for (let dir = real; dir !== top; dir = path.dirname(dir)) if (isCheckout(dir)) return dir;
+	throw new Error('--at: the folder is not in a yenapi checkout (package.json and src/cli.ts)');
 }
 
 /**

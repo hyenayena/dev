@@ -59,7 +59,9 @@ export function parseTypecheckScript(script: string): string[][] {
 function tscPath(root: string): string {
 	const realRoot = realpathSync(root);
 	const tsc = realpathSync(path.join(realRoot, 'node_modules', 'typescript', 'bin', 'tsc'));
-	if (!tsc.startsWith(realRoot + path.sep)) throw new Error('tsc leaves the yena root');
+	// A stage's or a worktree's node_modules is a link to the project's own.
+	const packages = realpathSync(path.join(realRoot, 'node_modules'));
+	if (!tsc.startsWith(realRoot + path.sep) && !tsc.startsWith(packages + path.sep)) throw new Error('tsc leaves the yena root');
 	return tsc;
 }
 
