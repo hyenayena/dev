@@ -6,6 +6,7 @@ Runs the tests and type checks of a yena checkout, for the host and for every mo
 |---|---|
 | Category | `dev` |
 | Commands | `dev` (assistant policy `confirm`) |
+| Skill | [SKILL.md](SKILL.md), how an assistant uses it |
 | Depends on | `core` |
 | Data | none |
 

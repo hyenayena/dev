@@ -1,7 +1,8 @@
 {
 	"name": "dev",
-	"version": "0.8.6",
+	"version": "0.8.7",
 	"category": "dev",
+	"skill": "SKILL.md",
 	"description": "Development tools: dev test runs every test suite with a live progress bar",
 	"runtime": "node",
 	"entry": "src/index.ts",
