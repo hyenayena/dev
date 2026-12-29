@@ -30,6 +30,7 @@ function RemoteTests({props, call, control}: UiViewProps) {
 			if (timer) clearTimeout(timer);
 		};
 	}, []);
+	// quiet: the run has ended
 	return <TestView store={store} abort={() => void call('stop', {run}).catch(() => {})} {...(control.host ? {host: control.host} : {})} />;
 }
 

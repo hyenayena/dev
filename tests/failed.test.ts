@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtempSync, rmSync} from 'node:fs';
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {after, test} from 'node:test';
@@ -24,7 +24,9 @@ test('kept per checkout, for the next process too', () => {
 	failedStore(dir).set('/other', [B]);
 	assert.deepEqual(failedStore(dir).get('/r'), [A]);
 	assert.deepEqual(failedStore(dir).get('/none'), []);
-	const unwritable = failedStore('/proc/nope');
+	// A folder cannot be made inside a file, whoever runs the test. (Under /proc Node's recursive mkdir never returns.)
+	writeFileSync(path.join(dir, 'file'), '');
+	const unwritable = failedStore(path.join(dir, 'file', 'nope'));
 	unwritable.set('/r', [C]);
 	assert.deepEqual(unwritable.get('/r'), [C]);
 });

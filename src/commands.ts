@@ -3,7 +3,7 @@ import {existsSync, realpathSync} from 'node:fs';
 import type {Command, CommandContext, EventBus, Logger, MountControl, StyledBlock, StyledSpan, UiCalls, UiElement} from '../../../src/api.js';
 import {parseDevArgs} from './args.js';
 import {formatDuration} from './format.js';
-import {line, printStyled, reportActivity, sanitizeText, span, stringCells, type ActivityState} from './kit.js';
+import {line, printStyled, reportActivity, sanitizeText, span, stringCells, type ActivityState} from './deps/core.js';
 import {findChanged} from './changed.js';
 import {afterRun, failedStore, failedSuites, type FailedStore} from './failed.js';
 import {type Parallel, parallelFor, runTests} from './runner.js';
@@ -12,7 +12,7 @@ import {createRunStore, type RunStore} from './store.js';
 import {assignFiles, findSuites, selectSuites, type Suite} from './suites.js';
 import {countSpans, pad, SEP, summaryBlocks} from './summary.js';
 import {runTypecheck, type TypecheckResult} from './typecheck.js';
-import {noopLog} from './log.js';
+import {noopLog} from './deps/host.js';
 import {toWire} from './remote.js';
 
 const VIEW_END_MS = 3000;
@@ -192,6 +192,7 @@ export function createDevCommand(deps: DevDeps): Command {
 			reportTests(true);
 			view?.close();
 			// The app's view sees the end at its next ask; one that stopped asking is not waited for long.
+			// quiet: the view was closed
 			if (shown) await Promise.race([shown.catch(() => {}), new Promise(r => setTimeout(r, token ? VIEW_END_MS : 0x7fffffff).unref())]);
 			if (token) runs.delete(token);
 		}

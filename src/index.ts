@@ -2,7 +2,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import type {ModulePlugin} from '../../../src/api.js';
 import {createDevCommand, type DevUi} from './commands.js';
-import {noopLog} from './log.js';
+import {noopLog} from './deps/host.js';
 import {atRoot, ownRootOf, targetRoot} from './root.js';
 import {failedStore} from './failed.js';
 import {killAll} from './spawn.js';

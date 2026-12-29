@@ -1,3 +1,4 @@
+import {withoutModelKeys} from './deps/host.js';
 import {spawn, type ChildProcess} from 'node:child_process';
 
 export type SpawnOptions = {
@@ -22,7 +23,7 @@ export type SpawnFn = (args: string[], options: SpawnOptions) => Promise<SpawnRe
 const MAX_LINE = 64 * 1024;
 const STDERR_TAIL = 4 * 1024;
 const KILL_GRACE_MS = 3000;
-const SCRUBBED_ENV = ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'NODE_TEST_CONTEXT', 'YENA_DEV_CHILD'];
+const SCRUBBED_ENV = ['NODE_TEST_CONTEXT', 'YENA_DEV_CHILD'];
 
 const live = new Set<ChildProcess>();
 
@@ -35,6 +36,7 @@ function killGroup(child: ChildProcess, signal: NodeJS.Signals): void {
 		try {
 			child.kill(signal);
 		} catch {
+			// quiet: the process is gone
 		}
 	}
 }
@@ -45,7 +47,7 @@ export function killAll(): void {
 }
 
 export function childEnv(extra: Record<string, string | undefined> = {}): NodeJS.ProcessEnv {
-	const env: NodeJS.ProcessEnv = {...process.env, ...extra};
+	const env: NodeJS.ProcessEnv = withoutModelKeys({...process.env, ...extra});
 	for (const key of SCRUBBED_ENV) delete env[key];
 	return env;
 }
@@ -95,6 +97,7 @@ export const spawnNode: SpawnFn = (args, options) =>
 			try {
 				options.onLine(line);
 			} catch {
+				// quiet: a listener's failure must not stop the run
 			}
 		};
 		let pending = '';

@@ -1,7 +1,7 @@
-import {mkdirSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import type {Logger} from '../../../src/api.js';
-import {noopLog} from './log.js';
+import {noopLog, writeFileAtomicSync} from './deps/host.js';
 import {isCargo, type Suite} from './suites.js';
 import type {RunState} from './store.js';
 
@@ -43,10 +43,7 @@ export function failedStore(dataDir: string | undefined, log: Logger = noopLog):
 			// This process's own word counts even when the file cannot be written (the chat's sandbox).
 			if (file === undefined) return void memory.set(root, tests.slice(0, MAX_TESTS));
 			try {
-				mkdirSync(path.dirname(file), {recursive: true});
-				const tmp = `${file}.${process.pid}.tmp`;
-				writeFileSync(tmp, JSON.stringify(Object.fromEntries([...all].slice(-MAX_ROOTS))), {mode: 0o600});
-				renameSync(tmp, file);
+				writeFileAtomicSync(file, JSON.stringify(Object.fromEntries([...all].slice(-MAX_ROOTS))));
 				memory.delete(root);
 			} catch (err) {
 				log.debug('failed tests not saved', {err});

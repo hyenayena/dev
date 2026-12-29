@@ -77,7 +77,7 @@ A run reports one row (`dev test|typecheck|check`) to the console panel through 
 | `child/` | The code that runs in the children |
 | `ui/` | The view, loaded lazily (`TestView.tsx`, `mount.ts`) |
 
-`kit.ts` and `ui/kit.ts` are the only files that import core (enforced by `tests/kit-boundary.test.ts`). `index.ts` never reaches react, ink or the kit UI statically.
+`deps/core.ts` and `deps/core-ui.ts` are the only files that import core (yena checks it: `mod check dev`). `index.ts` never reaches react, ink or the kit UI statically (`tests/kit-boundary.test.ts`).
 
 ## Residual risks
 

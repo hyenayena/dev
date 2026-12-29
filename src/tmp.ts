@@ -2,7 +2,7 @@ import {lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync, utimesSync} f
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import type {Logger} from '../../../src/api.js';
-import {noopLog} from './log.js';
+import {noopLog} from './deps/host.js';
 
 export const TMP_PREFIX = 'yena-dev-';
 export const HEARTBEAT_MS = 60_000;
@@ -35,7 +35,7 @@ export function removeLiveTempDirs(): void {
 		try {
 			removeTempDir(dir);
 		} catch {
-			// exit hook: nothing left to report to
+			// quiet: exit hook: nothing left to report to
 		}
 	}
 }
@@ -47,7 +47,7 @@ export function startHeartbeat(everyMs = HEARTBEAT_MS): () => void {
 			try {
 				utimesSync(dir, now, now);
 			} catch {
-				// a removed dir needs no heartbeat
+				// quiet: a removed dir needs no heartbeat
 			}
 		}
 	}, everyMs);

@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {after, test} from 'node:test';
 import type {CommandContext, EventBus, MountControl, StyledBlock, StyledSpan} from '../../../src/api.js';
-import {plainLines, renderStyled, type ActivityReport} from '../src/kit.js';
+import {plainLines, renderStyled, type ActivityReport} from '../src/deps/core.js';
 import {createDevCommand, type DevUi} from '../src/commands.js';
 import type {SpawnFn} from '../src/spawn.js';
 

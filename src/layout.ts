@@ -1,4 +1,4 @@
-import {BRAILLE_FILL, brailleCells, brailleRows, sanitizeText, truncateCells, type DotState, type Tone} from './kit.js';
+import {BRAILLE_FILL, brailleCells, brailleRows, sanitizeText, truncateCells, type DotState, type Tone} from './deps/core.js';
 import {formatDuration} from './format.js';
 import type {Failure, RunState, SuiteState} from './store.js';
 

@@ -1,4 +1,4 @@
-import type {DotState} from './kit.js';
+import type {DotState} from './deps/core.js';
 
 export type SuiteStatus = 'pending' | 'running' | 'passed' | 'failed' | 'error' | 'cancelled' | 'skipped';
 
@@ -54,6 +54,7 @@ export function createRunStore(now: () => number = Date.now): RunStore {
 			try {
 				listener();
 			} catch {
+				// quiet: one listener's failure must not stop the others
 			}
 		}
 	};
