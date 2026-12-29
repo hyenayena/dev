@@ -1,6 +1,7 @@
 ---
 name: dev
 description: Typecheck and test yena itself and its modules with the dev console command. Use after changing code of the yena host or a module, to run one suite, one test file or the tests of one name, instead of npm test, node --test or tsc.
+commands: dev
 ---
 
 # Checking yena's code

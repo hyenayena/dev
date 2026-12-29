@@ -1,8 +1,8 @@
 import {realpathSync} from 'node:fs';
 import path from 'node:path';
 import type {Logger} from '../../../src/api.js';
-import {sanitizeText} from './kit.js';
-import {noopLog} from './log.js';
+import {sanitizeText} from './deps/core.js';
+import {noopLog} from './deps/host.js';
 import {METACHARACTERS, tokenize} from './script.js';
 import type {SpawnFn} from './spawn.js';
 import type {Suite} from './suites.js';

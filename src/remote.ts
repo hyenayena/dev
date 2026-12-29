@@ -1,5 +1,5 @@
 // The test view's state between yena's service and a yena app: no node modules here (the app bundles this file).
-import type {DotState} from './kit.js';
+import type {DotState} from './deps/core.js';
 import type {RunState, RunStore, SuiteStatus} from './store.js';
 
 const DOT: Record<DotState, string> = {pending: '.', pass: 'p', fail: 'f', skip: 's'};

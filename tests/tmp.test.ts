@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {after, test} from 'node:test';
 import type {Logger} from '../../../src/api.js';
-import {noopLog} from '../src/log.js';
+import {noopLog} from '../src/deps/host.js';
 import {makeTempDir, removeLiveTempDirs, removeTempDir, startHeartbeat, sweepStaleTempDirs} from '../src/tmp.js';
 
 const work = realpathSync(mkdtempSync(path.join(tmpdir(), 'dev-tmp-')));

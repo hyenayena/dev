@@ -1,9 +1,9 @@
 import {lstatSync, readFileSync, readdirSync, realpathSync, statSync} from 'node:fs';
 import path from 'node:path';
 import type {Logger} from '../../../src/api.js';
-import {sanitizeText} from './kit.js';
+import {sanitizeText} from './deps/core.js';
 import {parseCargoScript} from './cargo.js';
-import {noopLog} from './log.js';
+import {noopLog} from './deps/host.js';
 
 export type Suite = {name: string; dir: string; script: string; files?: string[]; kind?: 'node' | 'cargo'; manifest?: string; namePattern?: string};
 

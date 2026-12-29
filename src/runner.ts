@@ -1,9 +1,9 @@
 import {availableParallelism} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import type {Logger} from '../../../src/api.js';
-import type {DotState} from './kit.js';
-import {sanitizeText} from './kit.js';
-import {noopLog} from './log.js';
+import type {DotState} from './deps/core.js';
+import {sanitizeText} from './deps/core.js';
+import {noopLog} from './deps/host.js';
 import {parseTestScript, type TestScript} from './script.js';
 import type {SpawnFn, SpawnResult} from './spawn.js';
 import type {RunStore, SuiteState} from './store.js';

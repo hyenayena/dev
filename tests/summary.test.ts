@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import type {StyledBlock, StyledSpan} from '../../../src/api.js';
-import {MAX_SPANS, plainLines, renderStyled, type DotState} from '../src/kit.js';
+import {MAX_SPANS, plainLines, renderStyled, type DotState} from '../src/deps/core.js';
 import {summaryBlocks} from '../src/summary.js';
 import type {RunState} from '../src/store.js';
 

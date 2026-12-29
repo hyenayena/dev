@@ -1,5 +1,5 @@
 import type {SpanTone, StyledBlock, StyledSpan} from '../../../src/api.js';
-import {sanitizeBlock, brailleCells, brailleRows, line, MAX_SPANS, sanitizeText, span, stringCells, type BrailleCell, type DotState, type Tone} from './kit.js';
+import {sanitizeBlock, brailleCells, brailleRows, line, MAX_SPANS, sanitizeText, span, stringCells, type BrailleCell, type DotState, type Tone} from './deps/core.js';
 import {formatDuration} from './format.js';
 import type {RunState, SuiteState} from './store.js';
 

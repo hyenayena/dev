@@ -20,8 +20,10 @@ function makeSuite(): Registrar {
 	const fn = (...args: unknown[]): Promise<void> => {
 		const body = args.find(a => typeof a === 'function') as (() => unknown) | undefined;
 		try {
+			// quiet: only the names of the tests are wanted; the real run reports failures
 			Promise.resolve(body?.()).catch(() => {});
 		} catch {
+			// quiet: only the names of the tests are wanted; the real run reports failures
 		}
 		return Promise.resolve();
 	};

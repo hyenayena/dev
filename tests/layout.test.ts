@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {layoutRun, rowCount, type LayoutRow} from '../src/layout.js';
-import {stringCells, type DotState} from '../src/kit.js';
+import {stringCells, type DotState} from '../src/deps/core.js';
 import type {RunState, SuiteState} from '../src/store.js';
 
 const dots = (n: number, state: DotState = 'pass'): DotState[] => Array.from({length: n}, () => state);

@@ -2,8 +2,8 @@ import {accessSync, constants, realpathSync, statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import type {Logger} from '../../../src/api.js';
-import {sanitizeText} from './kit.js';
-import {noopLog} from './log.js';
+import {sanitizeText} from './deps/core.js';
+import {noopLog} from './deps/host.js';
 import type {ResultLine} from './runner.js';
 import {METACHARACTERS, tokenize} from './script.js';
 import type {SpawnFn, SpawnResult} from './spawn.js';
@@ -44,7 +44,7 @@ export function findCargo(env: NodeJS.ProcessEnv = process.env): string | undefi
 			accessSync(candidate, constants.X_OK);
 			return candidate;
 		} catch {
-			// not here
+			// quiet: not here
 		}
 	}
 	return undefined;

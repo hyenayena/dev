@@ -1,7 +1,7 @@
 import React, {useSyncExternalStore} from 'react';
 import {Box, Text, useInput} from 'ink';
 import type {ViewHost} from '../../../../src/api.js';
-import {BrailleBar, useSpinner, useViewHost} from './kit.js';
+import {BrailleBar, useSpinner, useViewHost} from '../deps/core-ui.js';
 import {layoutRun, SPINNER_ICON} from '../layout.js';
 import type {RunStore} from '../store.js';
 
